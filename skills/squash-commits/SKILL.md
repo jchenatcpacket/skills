@@ -56,12 +56,13 @@ Use that message exactly, the full subject and body, unedited.
 
 ### 4. Back up, then squash
 
-Create a backup branch so the squash can be undone:
+Create a backup branch so the squash can be undone if anything goes wrong, and record its SHA:
 
 ```bash
 BRANCH=$(git rev-parse --abbrev-ref HEAD)
 BACKUP="backup/$BRANCH-$(date +%Y%m%d-%H%M%S)"
 git branch "$BACKUP" HEAD
+OLD_TIP=$(git rev-parse --short HEAD)
 ```
 
 Build one commit with HEAD's tree and the first commit's message, then move the branch to it. This works the same whether or not the range starts at the root, and doesn't touch the index or working tree:
@@ -85,8 +86,18 @@ git log --oneline -n 3
 git log -1 --format=%B HEAD
 ```
 
-- The diff against the backup must be empty. If it isn't, restore with `git reset --hard "$BACKUP"` and report the problem.
-- `HEAD` must have exactly one commit past `BASE` (or be the only commit, for whole-history squashes).
+Verification passes only if both hold:
+
+- The diff against the backup is empty.
+- `HEAD` has exactly one commit past `BASE` (or is the only commit, for whole-history squashes).
+
+**If verification passes**, delete the backup branch:
+
+```bash
+git branch -D "$BACKUP"
+```
+
+**If verification fails**, restore with `git reset --hard "$BACKUP"`, **keep the backup branch**, and report what went wrong.
 
 ### 6. Don't push
 
@@ -98,5 +109,6 @@ Tell the user:
 
 - how many commits were squashed and onto which base (branch name and short SHA),
 - the new commit's short SHA and subject line,
-- the backup branch name and how to undo: `git reset --hard <backup-branch>`,
+- if verification passed: that the backup branch was deleted, and the old tip's SHA (the backup's SHA) so the user can still undo with `git reset --hard <sha>` while it's in the reflog,
+- if verification failed: that the branch was restored, the backup branch name (kept), and what failed,
 - whether a force push is needed.
